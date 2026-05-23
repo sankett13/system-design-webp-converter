@@ -1,0 +1,21 @@
+{
+  "name": "webp-converter",
+  "version": "1.0.0",
+  "description": "Image to WebP conversion service with system design patterns",
+  "main": "app/server.js",
+  "scripts": {
+    "start": "node app/server.js",
+    "dev": "node --watch app/server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.33.2",
+    "pg": "^8.11.3",
+    "ioredis": "^5.3.2",
+    "crypto": "^1.0.1",
+    "dotenv": "^16.3.1",
+    "morgan": "^1.10.0",
+    "bull": "^4.12.9"
+  }
+}

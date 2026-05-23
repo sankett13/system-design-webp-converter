@@ -1,0 +1,178 @@
+{
+  "info": {
+    "name": "WebP Converter",
+    "description": "Image to WebP conversion service — Nginx + 3 app instances + Bull queue + Redis cache + PostgreSQL",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Convert Image (Async)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/convert",
+          "host": ["{{base_url}}"],
+          "path": ["convert"]
+        },
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": "",
+              "description": "Select a PNG, JPG, JPEG, or SVG file"
+            }
+          ]
+        },
+        "description": "Upload an image. If new → returns 202 with job_id. If already converted → returns cache hit immediately."
+      },
+      "response": [
+        {
+          "name": "Newly Queued (202)",
+          "status": "202 Accepted",
+          "code": 202,
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n    \"source\": \"queued\",\n    \"message\": \"Conversion job queued\",\n    \"job_id\": \"42\",\n    \"status\": \"pending\",\n    \"poll_url\": \"/status/42\"\n}"
+        },
+        {
+          "name": "Cache Hit (200)",
+          "status": "200 OK",
+          "code": 200,
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n    \"source\": \"cache\",\n    \"message\": \"Image already converted\",\n    \"webp_url\": \"/output/abc123...webp\",\n    \"webp_path\": \"app/output/abc123...webp\",\n    \"original_format\": \"png\",\n    \"width\": 800,\n    \"height\": 600,\n    \"size\": 45231,\n    \"hash\": \"abc123...\"\n}"
+        },
+        {
+          "name": "Unsupported Format",
+          "status": "500 Internal Server Error",
+          "code": 500,
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n    \"error\": \"Unsupported format: .gif. Use PNG, JPG, JPEG, or SVG\"\n}"
+        },
+        {
+          "name": "Rate Limited (429)",
+          "status": "429 Too Many Requests",
+          "code": 429,
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n    \"error\": \"Too many requests. Try again in 60 seconds.\",\n    \"retry_after\": 60\n}"
+        }
+      ]
+    },
+    {
+      "name": "Poll Job Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/status/{{job_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["status", "{{job_id}}"]
+        },
+        "description": "Poll this endpoint with the job_id from the Convert response until status is 'completed' or 'failed'."
+      },
+      "response": [
+        {
+          "name": "Completed",
+          "status": "200 OK",
+          "code": 200,
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n    \"job_id\": \"42\",\n    \"status\": \"completed\",\n    \"progress\": 100,\n    \"webp_url\": \"/output/abc123...webp\",\n    \"webp_path\": \"app/output/abc123...webp\",\n    \"original_format\": \"png\",\n    \"width\": 800,\n    \"height\": 600,\n    \"size\": 45231,\n    \"hash\": \"abc123...\"\n}"
+        },
+        {
+          "name": "Still Processing",
+          "status": "200 OK",
+          "code": 200,
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n    \"job_id\": \"42\",\n    \"status\": \"active\",\n    \"progress\": 60\n}"
+        },
+        {
+          "name": "Failed",
+          "status": "200 OK",
+          "code": 200,
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\n    \"job_id\": \"42\",\n    \"status\": \"failed\",\n    \"error\": \"pngload: IDAT stream error\",\n    \"progress\": 10\n}"
+        }
+      ]
+    },
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": ["{{base_url}}"],
+          "path": ["health"]
+        },
+        "description": "Shows which app instance handled the request. Hit it 3x to see load balancing across app1/app2/app3."
+      },
+      "response": [
+        {
+          "name": "app1",
+          "status": "200 OK",
+          "code": 200,
+          "body": "{\n    \"status\": \"ok\",\n    \"instance\": \"app1\"\n}"
+        },
+        {
+          "name": "app2",
+          "status": "200 OK",
+          "code": 200,
+          "body": "{\n    \"status\": \"ok\",\n    \"instance\": \"app2\"\n}"
+        },
+        {
+          "name": "app3",
+          "status": "200 OK",
+          "code": 200,
+          "body": "{\n    \"status\": \"ok\",\n    \"instance\": \"app3\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Access Converted WebP",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/output/{{webp_hash}}.webp",
+          "host": ["{{base_url}}"],
+          "path": ["output", "{{webp_hash}}.webp"]
+        },
+        "description": "Replace {{webp_hash}} with the hash from a completed conversion. The file is served directly by Nginx with Content-Type: image/webp."
+      },
+      "response": [
+        {
+          "name": "WebP File",
+          "status": "200 OK",
+          "code": 200,
+          "header": [
+            { "key": "Content-Type", "value": "image/webp" },
+            { "key": "Cache-Control", "value": "public, immutable" },
+            { "key": "Expires", "value": "..." }
+          ],
+          "body": "(binary file content)"
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost",
+      "type": "string",
+      "description": "Base URL (Nginx serves on port 80)"
+    },
+    {
+      "key": "job_id",
+      "value": "",
+      "type": "string",
+      "description": "Job ID from the Convert response — paste it here to poll status"
+    },
+    {
+      "key": "webp_hash",
+      "value": "",
+      "type": "string",
+      "description": "SHA-256 hash from the completed conversion — paste to access the .webp file"
+    }
+  ]
+}
